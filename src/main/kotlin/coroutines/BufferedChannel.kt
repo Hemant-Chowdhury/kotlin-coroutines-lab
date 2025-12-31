@@ -9,9 +9,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ChannelIterator
 import kotlinx.coroutines.channels.ChannelResult
 import kotlinx.coroutines.channels.SendChannel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.selects.SelectClause1
 import kotlinx.coroutines.selects.SelectClause2
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -78,14 +75,14 @@ class BufferedChannel<T>(
     }
 
     override suspend fun receive(): T = suspendCancellableCoroutine { recvContinuation ->
-        if(closedForReceive.get()) {
+        if (closedForReceive.get()) {
             recvContinuation.resumeWithException(Exception("Channel is closed for receive"))
             return@suspendCancellableCoroutine
         }
 
         lock.withLock {
             /**
-             * If send is buffered already then take the buffered element first and then move fill the buffer is any sender is suspended
+             * If send is buffered already, then take the buffered element and then fill the buffer if any sender is waiting (Suspended)
              */
             if (buffer.isNotEmpty()) {
                 val currentElement = buffer.removeFirst()
@@ -100,7 +97,7 @@ class BufferedChannel<T>(
             /**
              * Process the suspended senders directly and pass it to receive
              */
-            if(sendQueue.isNotEmpty()) {
+            if (sendQueue.isNotEmpty()) {
                 val (element, sendContinuation) = sendQueue.removeFirst()
                 sendContinuation.resume(Unit)
                 recvContinuation.resume(element)
@@ -127,12 +124,13 @@ class BufferedChannel<T>(
         get() = closedForReceive.get()
 
     @ExperimentalCoroutinesApi
-    override val isEmpty: Boolean get() {
-        if(closedForReceive.get()) return false
-        return lock.withLock {
-            buffer.isEmpty() && sendQueue.isEmpty()
+    override val isEmpty: Boolean
+        get() {
+            if (closedForReceive.get()) return false
+            return lock.withLock {
+                buffer.isEmpty() && sendQueue.isEmpty()
+            }
         }
-    }
 
     override fun cancel(cause: CancellationException?) {
         cancel(cause as Throwable?)

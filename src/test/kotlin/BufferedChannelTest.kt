@@ -3,6 +3,7 @@ import kotlinx.coroutines.test.*
 import org.example.coroutines.BufferedChannel
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.concurrent.Executors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -272,6 +273,26 @@ class BufferedChannelTest {
 
         receiverJob.join()
         assertEquals(99, received)
+    }
+
+    @Test
+    fun `test 0 buffer send from different threads`() = runTest {
+        val channel = BufferedChannel<Int>(capacity = 0)
+        val dispatcher1 = Executors.newFixedThreadPool(1).asCoroutineDispatcher()
+        val dispatcher2 = Executors.newFixedThreadPool(1).asCoroutineDispatcher()
+
+        launch(dispatcher1) {
+            channel.send(1)
+        }
+        launch(dispatcher2) {
+            channel.send(2)
+        }
+
+        val result1 = channel.receive()
+        val result2 = channel.receive()
+
+        assertEquals(1, result1)
+        assertEquals(2, result2)
     }
 
     @Test
